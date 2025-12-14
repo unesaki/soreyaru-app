@@ -1,0 +1,79 @@
+= P_AP_LOG_0002 アクション記録取り消し API 詳細設計書 (POST /api/v1/logs/{logId}/cancel)
+
+== 概要
+
+ActionLogCancellationApi
+
+ユーザーが誤って記録したアクションログを**論理的に取り消す**ためのAPI。 ログ自体は削除せず、「取り消し済み」状態に更新する。同時に、そのログによって変動したポイントを元に戻す（巻き戻し処理）。
+
+== Bean定義
+
+=== Entity定義
+
+==== ActionLogEntity (action_logsテーブル) への追加項目
+|=== |フィールド名 |型 |説明
+|isCancelled |Boolean |取り消しフラグ（デフォルト: false）
+|cancelledAt |Instant |取り消し日時 |===
+
+==== PointHistoryEntity (point_historyテーブル) への追加種別
+|=== |フィールド名 |型 |説明
+|type |Enum |履歴種別（`CANCEL_GAIN`, `CANCEL_SPEND` を追加） |===
+
+
+=== Dto定義
+
+==== ActionLogCancellationResponseDto (レスポンス)
+|=== |フィールド名 |型 |説明
+|logId |UUID |取り消されたログのID
+|newCurrentPoints |Integer |更新後のユーザーの総ポイント残高 |===
+
+
+=== バリデーションエラー一覧 (取り消し時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+|1 |{logId}が存在しない場合 |指定されたログが見つかりません。 |MSG_LOG_0002 |404
+|2 |{logId}が認証ユーザーのものでない場合 |他ユーザーのログを操作することはできません。 |MSG_SYS_0001 |403
+|3 |{logId}が既に取り消し済みの場合 |このログは既に取り消し済みです。 |MSG_LOG_0003 |409
+|4 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+ActionLogController
+
+=== アノテーション
+|=== |対象 |アノテーション
+|メソッド |@PostMapping("/{logId}/cancel")
+|引数 |@PathVariable, @RequestHeader |===
+
+=== メソッド名
+cancelActionLog
+
+=== 戻り値
+|=== |戻り値型 |説明
+|ResponseEntity<ActionLogCancellationResponseDto> |取り消し処理後の情報を返却 (HTTP 200 OK) |===
+
+4. Service定義
+=== インターフェース
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|cancelAction |UUID userId, UUID logId |ActionLogCancellationResponseDto |ログを論理的に取り消し、ポイント変動を逆算して元に戻す。 |===
+
+=== 実装クラス
+ActionLogServiceImpl
+
+=== 処理詳細
+|=== |順序 |概要 |詳細
+|1 |ログ検索・所有者チェック |`actionLogRepository.findById(logId)` でログを取得。存在しない、または所有者が異なれば例外をスロー。
+|2 |状態チェック |取得したログが既に取り消し済み (`isCancelled = true`) の場合、409 Conflictエラーをスロー。
+|3 |巻き戻しポイント計算 |取得したログの `pointsEarned` の正負を反転させた値を算出する。 (例: +10pt → -10pt)
+|4 |ユーザーポイント更新 |ユーザーの `currentPoints` に、巻き戻しポイントを加算（減算）する。
+|5 |ポイント履歴記録 |`PointHistoryEntity`を生成。元のログが達成(`isAchieved=true`)なら`CANCEL_GAIN`、失敗なら`CANCEL_SPEND`を`type`に設定。`amount`には`pointsEarned`の**絶対値**をセットし、保存。
+|6 |ログの状態更新 |`ActionLogEntity`の`isCancelled`を`true`に、`cancelledAt`に現在時刻をセットして更新。**物理削除はしない。**
+|7 |レスポンス生成 |更新後のユーザー情報から`ActionLogCancellationResponseDto`を生成し、返却。 |===
+
+5. Repository定義
+=== インターフェース名
+ActionLogRepository
+=== パラメータ・戻り値
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|findById |UUID logId |Optional<ActionLogEntity> |IDによる検索。
+|save |ActionLogEntity |ActionLogEntity |ログの更新（論理取り消し）。 |===

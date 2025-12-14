@@ -1,0 +1,322 @@
+= P_AP_RULE_0001 ルール新規登録API 詳細設計書 (POST /api/v1/rules)
+
+== 概要
+
+RuleCreationApi
+
+ユーザーが自身の習慣ルール（If-Thenの定義）を新たに登録するためのAPI。
+
+== Bean定義
+
+=== Entity定義
+
+==== RuleEntity (rulesテーブル)
+
+|=== 
+|フィールド名 |型 |説明
+
+|ruleId 
+|UUID 
+|ルールID（主キー、UUID自動生成）
+
+|userId 
+|UUID 
+|ユーザーID（UserEntity.id/FK）
+
+|title 
+|String 
+|管理用のタイトル
+
+|triggerCondition 
+|String 
+|IF: トリガー条件（例: 朝の通勤電車に乗ったら）
+
+|actionTask 
+|String 
+|THEN: 実行する行動（例: 問題集を解く）
+
+|pointsReward 
+|Integer 
+|達成時に獲得できるポイント数
+
+|isActive 
+|Boolean 
+|ルール有効状態フラグ（初期値：true）
+
+|createdAt 
+|Instant 
+|登録日時
+
+|updatedAt 
+|Instant 
+|更新日時 
+|===
+
+=== Dto定義
+==== RuleRequestDto (新規登録用)
+
+|=== 
+|フィールド名 |型 |バリデーション |説明
+
+|title 
+|String 
+|@NotBlank, @Size(max=100) 
+|管理用のタイトル
+
+|triggerCondition 
+|String 
+|@NotBlank, @Size(max=1000) 
+|トリガー条件文
+
+|actionTask 
+|String 
+|@NotBlank, @Size(max=1000) 
+|実行する行動文
+
+|pointsReward 
+|Integer 
+|@NotNull, @Min(1) 
+|獲得ポイント数（1ポイント以上） 
+|===
+
+==== RuleResponseDto (登録成功時レスポンス)
+
+|=== 
+|フィールド名 |型 |説明
+
+|ruleId 
+|UUID 
+|作成されたルールID
+
+|title 
+|String 
+|登録されたタイトル
+
+|triggerCondition 
+|String 
+|トリガー条件文
+
+|actionTask 
+|String 
+|実行する行動文
+
+|pointsReward 
+|Integer 
+|獲得ポイント数
+
+|isActive 
+|Boolean 
+|有効状態 
+|===
+
+=== バリデーションエラー一覧 (新規登録時)
+
+|=== 
+|項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 
+|titleが空の場合 
+|タイトルは必須です。 
+|MSG_RULE_0001 
+|400
+
+|2 
+|triggerConditionが空の場合 
+|トリガー条件は必須です。 
+|MSG_RULE_0002 
+|400
+
+|3 
+|actionTaskが空の場合 
+|実行タスクは必須です。 
+|MSG_RULE_0003 
+|400
+
+|4 
+|pointsRewardが空/1未満の場合 
+|報酬ポイントは1以上の数値で指定してください。 
+|MSG_RULE_0004 
+|400
+
+|5 
+|システムエラーが発生した場合 
+|システムエラーが発生しました。 
+|MSG_SYS_0003 
+|500 
+|===
+
+== Controller定義
+=== クラス名
+
+RuleController
+
+=== フィールド
+
+|=== 
+|名称 |型 |説明
+
+|ruleService 
+|RuleService 
+|ルール登録処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 
+|===
+
+=== アノテーション
+
+|=== 
+|対象 |アノテーション
+
+|クラス 
+|@RestController, @RequestMapping("/api/v1/rules"), @RequiredArgsConstructor
+
+|メソッド 
+|@PostMapping
+
+|引数 
+|Principal, @RequestBody, @Validated 
+|===
+
+=== メソッド名
+
+createRule
+
+=== 戻り値
+
+|=== 
+|戻り値型 |説明
+
+|ResponseEntity<RuleResponseDto> 
+|登録成功時に作成されたルール情報を返却 (HTTP 201 Created) 
+|===
+
+=== 処理詳細
+
+|=== 
+|順序 |概要 |詳細
+
+|1 
+|リクエストの受領 
+|クライアントから送信されたルール情報を DTO（RuleRequestDto）として受け取る。
+
+|2 
+|ユーザーIDの取得 
+|Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|3 
+|サービス呼び出し 
+|ruleService.createRule(userId, requestDto) を呼び出す。（Controllerにロジックは持たせない）
+
+|4 
+|レスポンス生成 
+|サービスからの戻り値（RuleResponseDto）を ResponseEntity.status(HttpStatus.CREATED).body(...) にラップして返却する。
+
+|– 
+|エラー処理 
+|* バリデーションエラー時は Springの@ControllerAdviceが処理し、MSG_RULE_00xx を返す
+* システムエラー時は MSG_SYS_0003 を返す 
+|===
+
+== Service定義
+=== インターフェース
+
+RuleService
+
+|=== 
+|メソッド名 |パラメータ |戻り値 |説明
+
+|createRule 
+|UUID userId
+RuleRequestDto dto 
+|RuleResponseDto 
+|新規ルールを登録し、DTOとして返却。 
+|===
+
+=== 実装クラス
+
+RuleServiceImpl
+
+=== フィールド
+
+|=== 
+|名称 |型 |説明
+
+|ruleRepository 
+|RuleRepository 
+|@RequiredArgsConstructor によりインジェクションされる。 
+|===
+
+=== アノテーション
+
+|=== 
+|対象 |アノテーション
+
+|クラス 
+|@Service
+@RequiredArgsConstructor
+@Transactional 
+|===
+
+=== パラメータ
+
+|=== 
+|名称 |型 |説明
+
+|userId 
+|UUID 
+|登録対象のユーザーID
+
+|requestDto 
+|RuleRequestDto 
+|新規登録リクエスト情報 
+|===
+
+=== 戻り値
+
+|=== 
+|戻り値型 |説明
+
+|RuleResponseDto
+|登録されたルール情報を含むDTO 
+|===
+
+=== 処理詳細
+
+|=== 
+|順序 |概要 |詳細
+
+|1 
+|エンティティ生成 
+|RuleEntity を生成し、userId と DTOの値をセット。isActive は true。
+
+|2 
+|DB登録 
+|ruleRepository.save(ruleEntity) でDBに登録。
+
+|3 
+|レスポンス生成 
+|登録された RuleEntity を RuleResponseDto に変換し、返却。 
+|===
+
+== Repository定義
+=== インターフェース名
+
+RuleRepository
+
+=== アノテーション
+
+|=== 
+|対象 |アノテーション
+
+|クラス 
+|@Repository (JpaRepositoryを継承) 
+|===
+
+=== パラメータ・戻り値
+
+|=== 
+|メソッド名 |パラメータ |戻り値 |説明
+
+|save 
+|RuleEntity 
+|RuleEntity 
+|ルールの新規登録（JpaRepositoryの標準メソッド）。 
+|===

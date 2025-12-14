@@ -1,0 +1,92 @@
+= P_AP_RULE_0002 ルール更新API 詳細設計書 (PATCH /api/v1/rules/{ruleId})
+
+== 概要
+
+RuleUpdateApi
+
+既存の習慣ルール（タイトル、条件、報酬ポイントなど）を**部分的に更新する**ためのAPI。
+
+== Bean定義
+
+=== Entity定義
+
+==== RuleEntity (rulesテーブル)
+
+※ P_AP_RULE_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== RuleRequestDto (更新用リクエスト)
+※ 新規登録用の `RuleRequestDto` を流用する。各フィールドは任意項目として扱われる。
+
+|=== |フィールド名 |型 |バリデーション |説明
+
+|title |String |@Size(max=100) |管理用のタイトル（任意）
+
+|triggerCondition |String |@Size(max=1000) |トリガー条件文（任意）
+
+|actionTask |String |@Size(max=1000) |実行する行動文（任意）
+
+|pointsReward |Integer |@Min(1) |獲得ポイント数（任意）
+
+|isActive |Boolean | |ルールの有効/無効フラグ（任意） |===
+
+==== RuleResponseDto (更新成功時レスポンス)
+
+※ P_AP_RULE_0001 と同様のため、省略。
+
+=== バリデーションエラー一覧 (更新時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{ruleId}が存在しない場合 |指定されたルールが見つかりません。 |MSG_RULE_0005 |404
+
+|2 |{ruleId}が認証ユーザーのものでない場合 |他ユーザーのルールを更新することはできません。 |MSG_SYS_0001 |403
+
+|3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RuleController
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|メソッド |@PatchMapping("/{ruleId}") |===
+
+=== メソッド名
+
+updateRule
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<RuleResponseDto> |更新成功時に更新後のルール情報を返却 (HTTP 200 OK) |===
+
+4. Service定義
+=== インターフェース
+
+RuleService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|updateRule |UUID userId, UUID ruleId, RuleRequestDto dto |RuleResponseDto |既存のルールを**部分更新**し、DTOとして返却。 |===
+
+=== 実装クラス
+
+RuleServiceImpl
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ルール検索・所有者チェック |`ruleRepository.findById(ruleId)` でルールを検索。存在しない、または所有者が異なれば例外をスロー。
+
+|2 |エンティティ更新 |DTOの各フィールドについて、**値がnullでない場合のみ**エンティティの対応するフィールドを更新する。
+
+|3 |DB保存 |`rewardRepository.save(updatedRule)` でDBを更新。
+
+|4 |レスポンス生成 |更新された RuleEntity を RuleResponseDto に変換し、返却。 |===

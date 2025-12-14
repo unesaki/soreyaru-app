@@ -1,0 +1,107 @@
+1. P_AP_REWARD_0004 ご褒美更新 API 詳細設計書 (PATCH /api/v1/rewards/{rewardId})
+概要
+RewardUpdateApi
+
+既存のご褒美情報（タイトル、必要ポイント、説明、有効/無効）を部分的に更新するためのAPI。
+
+Bean定義
+RewardRequestDto (更新用リクエスト)
+|=== |フィールド名 |型 |バリデーション |説明
+
+|title |String |@Size(max=100) |ご褒美の名称（任意）
+
+|requiredPoints |Integer |@Min(1) |交換に必要なポイント数（任意）
+
+|description |String |@Size(max=1000) |ご褒美の詳細（任意）
+
+|isActive |Boolean | |ご褒美の有効/無効フラグ（任意） |===
+
+RewardResponseDto (レスポンス)
+※ P_AP_REWARD_0001 と同様のため、省略。
+
+バリデーションエラー一覧 (更新時)
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{rewardId}が存在しない場合 |指定されたご褒美が見つかりません。 |MSG_REWARD_0003 |404
+
+|2 |{rewardId}が認証ユーザーのものでない場合 |他ユーザーのご褒美を操作することはできません。 |MSG_SYS_0001 |403
+
+|3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+|=== |対象 |アノテーション/詳細
+
+|クラス |RewardController
+
+|メソッド |@PatchMapping("/{rewardId}")
+
+|メソッド名 |updateReward
+
+|戻り値型 |ResponseEntity<RewardResponseDto> (HTTP 200 OK)
+
+|処理詳細 |パスパラメータのrewardIdと認証ユーザーのuserId、RewardRequestDtoをrewardService.updateRewardに渡す。 |===
+
+4. Service定義
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|updateReward |UUID userId, UUID rewardId, RewardRequestDto dto |RewardResponseDto |ご褒美の部分更新処理を実行する。 |===
+
+処理詳細
+ご褒美検索・所有者チェック: rewardRepository.findById(rewardId) でご褒美を取得。存在しない、または所有者が異なれば例外をスロー。
+
+エンティティ更新: リクエストDTOの各フィールドについて、値がnullでない場合のみエンティティの対応するフィールドを更新する（タイトル、ポイント、説明、isActive）。
+
+DB更新: rewardRepository.save() でDBに保存。
+
+レスポンス生成: 更新後のエンティティを RewardResponseDto に変換し、返却。
+
+5. Repository定義
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID rewardId |Optional<RewardEntity> |IDによる検索。 |===
+
+2. P_AP_REWARD_0005 ご褒美削除 API 詳細設計書 (DELETE /api/v1/rewards/{rewardId})
+概要
+RewardDeletionApi
+
+指定したご褒美IDの報酬を削除（論理削除）するためのAPI。
+
+Bean定義
+バリデーションエラー一覧 (削除時)
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{rewardId}が存在しない場合 |指定されたご褒美が見つかりません。 |MSG_REWARD_0003 |404
+
+|2 |{rewardId}が認証ユーザーのものでない場合 |他ユーザーのご褒美を操作することはできません。 |MSG_SYS_0001 |403
+
+|3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+|=== |対象 |アノテーション/詳細
+
+|クラス |RewardController
+
+|メソッド |@DeleteMapping("/{rewardId}")
+
+|メソッド名 |deleteReward
+
+|戻り値型 |ResponseEntity<Void> (HTTP 204 No Content)
+
+|処理詳細 |パスパラメータのrewardIdと認証ユーザーのuserIdをrewardService.deleteRewardに渡す。 |===
+
+4. Service定義
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|deleteReward |UUID userId, UUID rewardId |void |ご褒美の削除処理を実行する。 |===
+
+処理詳細
+ご褒美検索・所有者チェック: rewardRepository.findById(rewardId) でご褒美を取得。存在しない、または所有者が異なれば例外をスロー。
+
+論理削除: 取得したエンティティの isActive フラグを false に設定し、論理削除とする。
+
+DB更新: rewardRepository.save() でDBを更新。
+
+5. Repository定義
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID rewardId |Optional<RewardEntity> |IDによる検索。 |===

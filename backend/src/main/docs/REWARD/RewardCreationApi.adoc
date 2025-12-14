@@ -1,0 +1,176 @@
+= P_AP_REWARD_0001 ご褒美新規登録 API 詳細設計書 (POST /api/v1/rewards)
+
+== 概要
+
+RewardCreationApi
+
+ユーザーがポイントと交換できる「ご褒美（報酬）」を新たに登録するためのAPI。ご褒美の名称、交換に必要なポイント数を定義する。
+
+== Bean定義
+
+=== Entity定義
+
+==== RewardEntity (rewardsテーブル)
+
+|=== |フィールド名 |型 |説明
+
+|rewardId |UUID |ご褒美ID（主キー）
+
+|userId |UUID |ユーザーID（UserEntity.id/FK）
+
+|title |String |ご褒美の名称（例: 週末のゲーム時間3時間）
+
+|requiredPoints |Integer |交換に必要なポイント数
+
+|description |String |ご褒美の詳細説明（任意）
+
+|isActive |Boolean |有効状態フラグ（初期値：true）
+
+|createdAt |Instant |登録日時
+
+|updatedAt |Instant |更新日時 |===
+
+=== Dto定義
+
+==== RewardRequestDto (新規登録用)
+
+|=== |フィールド名 |型 |バリデーション |説明
+
+|title |String |@NotBlank, @Size(max=100) |ご褒美の名称
+
+|requiredPoints |Integer |@NotNull, @Min(1) |交換に必要なポイント数（1ポイント以上）
+
+|description |String |@Size(max=1000) |ご褒美の詳細（任意） |===
+
+==== RewardResponseDto (登録成功時レスポンス)
+
+|=== |フィールド名 |型 |説明
+
+|rewardId |UUID |作成されたご褒美ID
+
+|title |String |ご褒美の名称
+
+|requiredPoints |Integer |交換に必要なポイント数
+
+|description |String |ご褒美の詳細
+
+|isActive |Boolean |有効状態 |===
+
+=== バリデーションエラー一覧 (新規登録時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |titleが空の場合 |ご褒美の名称は必須です。 |MSG_REWARD_0001 |400
+
+|2 |requiredPointsが空/1未満の場合 |必要ポイントは1以上の数値で指定してください。 |MSG_REWARD_0002 |400
+
+|3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RewardController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardService |RewardService |ご褒美登録処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/rewards"), @RequiredArgsConstructor
+
+|メソッド |@PostMapping
+
+|引数 |Principal, @RequestBody, @Validated |===
+
+=== メソッド名
+
+createReward
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<RewardResponseDto> |登録成功時に作成されたご褒美情報を返却 (HTTP 201 Created) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |RewardRequestDto を受け取る。
+
+|2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|3 |サービス呼び出し |rewardService.createReward(userId, requestDto) を呼び出す。（Controllerにロジックは持たせない）
+
+|4 |レスポンス生成 |サービスからの戻り値（RewardResponseDto）を ResponseEntity.status(HttpStatus.CREATED).body(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+RewardService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|createReward |UUID userId, RewardRequestDto dto |RewardResponseDto |新規ご褒美を登録し、DTOとして返却。 |===
+
+=== 実装クラス
+
+RewardServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardRepository |RewardRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |登録対象のユーザーID
+
+|requestDto |RewardRequestDto |新規登録リクエスト情報 |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|RewardResponseDto |登録されたご褒美情報を含むDTO |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |エンティティ生成 |RewardEntity を生成し、userId、DTOの値をセット。isActive は true。
+
+|2 |DB登録 |rewardRepository.save(rewardEntity) でDBに登録。
+
+|3 |レスポンス生成 |登録された RewardEntity を RewardResponseDto に変換し、返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+RewardRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|save |RewardEntity |RewardEntity |ご褒美の新規登録（JpaRepositoryの標準メソッド）。 |===

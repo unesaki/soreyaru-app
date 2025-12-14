@@ -1,0 +1,127 @@
+= P_AP_USER_0004 退会（アカウント削除） API 詳細設計書 (DELETE /api/v1/users/me)
+
+== 概要
+
+UserDeletionApi
+
+認証済みユーザーのアカウントを**論理削除**（非アクティブ化）するAPI。ユーザーのデータはDBに保持されたまま、退会済みとして扱われる。これにより、誤った操作からの復旧や、データ分析への活用が可能になる。関連データ（ルール、ログ等）は削除されない。
+
+=== Bean定義
+
+==== UserEntity (usersテーブル) への追加項目
+|=== |フィールド名 |型 |説明
+
+|deletedAt |Instant |削除日時（nullでない場合、退会済みとみなす） |===
+
+=== バリデーションエラー一覧 (退会時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+UserController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userService |UserService |退会処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/users"), @RequiredArgsConstructor
+
+|メソッド |@DeleteMapping("/me")
+
+|引数 |Principal |===
+
+=== メソッド名
+
+deleteAccount
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<Void> |処理成功時に空のボディを返却 (HTTP 204 No Content) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|2 |サービス呼び出し |userService.deleteAccount(userId) を呼び出す。（Controllerにロジックは持たせない）
+
+|3 |レスポンス生成 |ResponseEntity.noContent().build() を返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+UserService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|deleteAccount |UUID userId |void |ユーザーを論理削除する。 |===
+
+=== 実装クラス
+
+UserServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userRepository |UserRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |削除対象のユーザーID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|void |特になし |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザー検索 |userRepository.findById(userId) でユーザーを取得。存在しない場合は例外をスローせずに正常終了（冪等性担保）。
+
+|2 |論理削除 |取得したUserEntityの `deletedAt` フィールドに現在時刻をセットする。
+
+|3 |DB更新 |userRepository.save(userEntity) を実行し、論理削除の状態を保存する。
+
+|4 |（備考）外部連携 |※Firebase Auth等の外部ID基盤のユーザー削除/無効化はこのAPIでは行わず、レスポンス返却後にクライアントアプリ側でSDKを用いて実行する設計とする。 |===
+
+5. Repository定義
+=== インターフェース名
+
+UserRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|save |UserEntity entity |void |ユーザーの更新（論理削除）。 |===

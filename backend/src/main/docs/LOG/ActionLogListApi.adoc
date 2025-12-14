@@ -1,0 +1,79 @@
+= P_AP_LOG_0003 アクション履歴取得 API 詳細設計書 (GET /api/v1/logs)
+
+== 概要
+
+ActionLogListApi
+
+認証済みユーザーのアクション実行履歴を**ページネーション形式で**取得するAPI。 クエリパラメータで期間（開始日・終了日）を指定することも可能。
+
+== Bean定義
+
+=== Dto定義
+
+==== ActionLogDetailDto (レスポンス用アイテム)
+
+|=== |フィールド名 |型 |説明
+
+|logId |UUID |ログID
+|ruleId |UUID |実行したルールのID
+|ruleTitle |String |実行したルールのタイトル（表示用）
+|isAchieved |Boolean |達成結果 (true: 達成, false: 失敗)
+|pointsEarned |Integer |変動したポイント量
+|createdAt |Instant |実行日時 |===
+
+==== PageableDto (ページネーションレスポンス)
+Springの `Page` オブジェクトを直接返すか、以下のようなカスタムDTOに変換して返す。
+|=== |フィールド名 |型 |説明
+|content |List<ActionLogDetailDto> |現在のページのコンテンツ
+|page |int |現在のページ番号 (0-indexed)
+|size |int |1ページあたりのアイテム数
+|totalPages |int |総ページ数
+|totalElements |long |全アイテム数
+|last |boolean |最後のページであるか |===
+
+3. Controller定義
+=== クラス名
+ActionLogController
+
+=== アノテーション
+|=== |対象 |アノテーション
+|メソッド |@GetMapping
+|引数 |@RequestParam, @RequestHeader, Pageable pageable |===
+
+=== メソッド名
+getActionLogs
+
+=== 戻り値
+|=== |戻り値型 |説明
+|ResponseEntity<Page<ActionLogDetailDto>> |アクション履歴リストをページネーション形式で返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+|=== |順序 |概要 |詳細
+|1 |リクエストの受領 |クエリパラメータ `from`, `to`, `page`, `size` を受け取る。
+|2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+|3 |サービス呼び出し |`logService.getActionLogs(userId, from, to, pageable)` を呼び出す。
+|4 |レスポンス生成 |サービスからの戻り値（`Page<ActionLogDetailDto>`）を `ResponseEntity.ok(...)` にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|getActionLogs |UUID userId, LocalDate from, LocalDate to, Pageable pageable |Page<ActionLogDetailDto> |指定期間内のアクションログをページ形式で取得し、ルールのタイトルを付与して返却する。 |===
+
+=== 実装クラス
+ActionLogServiceImpl
+
+=== 処理詳細
+|=== |順序 |概要 |詳細
+|1 |期間設定 |引数の from, to を Instant 型に変換する。
+|2 |DB検索 |`actionLogRepository.findByUserIdAndCreatedAtBetween...` に `pageable` を渡して `Page<ActionLogEntity>` を取得。
+|3 |ルール情報のマージ |取得したログの `ruleId` に対応する `RuleEntity` を取得（N+1問題回避）。
+|4 |DTO変換 |`Page<ActionLogEntity>` を `Page<ActionLogDetailDto>` に変換。
+|5 |返却 |変換後のPageオブジェクトを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+ActionLogRepository
+
+=== パラメータ・戻り値
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|findByUserIdAndCreatedAtBetweenOrderByCreatedAtDesc |UUID userId, Instant start, Instant end, Pageable pageable |Page<ActionLogEntity> |ユーザーIDと期間に基づき、ページネーション指定でログを取得する。 |===

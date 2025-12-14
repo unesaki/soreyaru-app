@@ -1,0 +1,186 @@
+= P_AP_REWARD_0003 ご褒美交換 API 詳細設計書 (POST /api/v1/rewards/{rewardId}/exchange)
+
+== 概要
+
+RewardExchangeApi
+
+認証済みユーザーが指定したご褒美IDの報酬をポイントと交換するAPI。 交換処理には、ポイント残高チェック、ポイントの消費、ポイント履歴の記録が含まれる。
+
+== Bean定義
+
+=== Entity定義
+
+==== PointHistoryEntity (point_historyテーブル)
+
+※ ポイント消費の履歴記録に使用します。P_AP_POINT_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== ExchangeRequestDto (リクエスト)
+
+※ パスパラメータで rewardId を受け取るため、リクエストボディは空とします。
+
+==== ExchangeResponseDto (レスポンス)
+
+|=== |フィールド名 |型 |説明
+
+|rewardId |UUID |交換が成功したご褒美ID
+
+|requiredPoints |Integer |消費されたポイント量
+
+|newCurrentPoints |Integer |更新後のユーザーの総ポイント残高
+
+|message |String |交換完了メッセージ |===
+
+=== バリデーションエラー一覧 (交換時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{rewardId}が存在しない場合 |指定されたご褒美が見つかりません。 |MSG_REWARD_0003 |404
+
+|2 |{rewardId}がisActive=falseの場合 |このご褒美は現在交換できません。 |MSG_REWARD_0004 |404
+
+|3 |ポイント残高が不足している場合 |ポイントが不足しています。交換に必要なポイント：[P] |MSG_POINT_0001 |400
+
+|4 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RewardController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardService |RewardService |ご褒美交換処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/rewards"), @RequiredArgsConstructor
+
+|メソッド |@PostMapping("/{rewardId}/exchange")
+
+|引数 |@PathVariable, @RequestHeader |===
+
+=== メソッド名
+
+exchangeReward
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<ExchangeResponseDto> |交換結果（消費ポイント、残高）を返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |パスパラメータから rewardId (UUID) を受け取る。
+
+|2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|3 |サービス呼び出し |rewardService.exchangeReward(userId, rewardId) を呼び出す。（Controllerにロジックは持たせない）
+
+|4 |レスポンス生成 |サービスからの戻り値（ExchangeResponseDto）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+RewardService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|exchangeReward |UUID userId, UUID rewardId |ExchangeResponseDto |ポイント残高をチェックし、交換処理（ポイント消費・履歴記録）を行う。 |===
+
+=== 実装クラス
+
+RewardServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardRepository |RewardRepository |
+
+|userRepository |UserRepository |
+
+|pointHistoryRepository |PointHistoryRepository | |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |操作を行うユーザーID
+
+|rewardId |UUID |交換対象のご褒美ID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ExchangeResponseDto |交換後のユーザー情報を含むDTO |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ご褒美検索・有効性チェック |rewardRepository.findById(rewardId) でご褒美を取得。存在しない、またはisActive=falseであれば例外をスロー。
+
+|2 |ユーザー・ポイント残高取得 |userRepository.findById(userId) でユーザーエンティティと現在の currentPoints を取得。
+
+|3 |ポイントチェック |ご褒美の requiredPoints がユーザーの currentPoints よりも大きい場合、InsufficientPointsException をスロー (→ MSG_POINT_0001、400)。
+
+|4 |ポイント消費 |ユーザーエンティティの currentPoints から requiredPoints を減算。
+
+|5 |DB更新 (ポイント消費) |userRepository.save() でユーザーポイントを更新。
+
+|6 |ポイント履歴記録 |PointHistoryEntityを生成。typeをSPEND、amountをrequiredPoints、sourceIdをrewardIdとしてセットし、pointHistoryRepository.save()で保存。
+
+|7 |レスポンス生成 |更新後のユーザー情報から ExchangeResponseDto を生成し、返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+RewardRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID rewardId |Optional<RewardEntity> |IDによる検索。 |===
+
+=== インターフェース名
+
+UserRepository
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID userId |Optional<UserEntity> |ユーザーエンティティの取得（ポイント残高確認用）。 |===
+
+=== インターフェ-ス名
+
+PointHistoryRepository
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|save |PointHistoryEntity |PointHistoryEntity |ポイント消費履歴の記録。 |===

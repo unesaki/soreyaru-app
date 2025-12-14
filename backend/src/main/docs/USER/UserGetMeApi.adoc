@@ -1,0 +1,142 @@
+= P_AP_USER_0002 ユーザー情報取得 API 詳細設計書 (GET /api/v1/users/me)
+
+== 概要
+
+UserGetMeApi
+
+認証済みのユーザー自身の基本情報（表示名、メールアドレス）と、現在のポイント残高を取得するためのAPI。
+
+== Bean定義
+
+=== Entity定義
+
+==== UserEntity (usersテーブル)
+
+※ P_AP_USER_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== UserMeResponseDto (レスポンス)
+
+|=== |フィールド名 |型 |説明
+
+|userId |UUID |内部管理用のユーザーID
+
+|displayName |String |ユーザーの表示名
+
+|email |String |メールアドレス
+
+|currentPoints |Integer |現在の所持ポイント残高 |===
+
+=== バリデーションエラー一覧 (取得時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |認証情報からユーザーIDが取得できない場合 |認証情報が無効です。 |MSG_SYS_0002 |401
+
+|2 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+UserController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userService |UserService |ユーザー情報取得処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/users"), @RequiredArgsConstructor
+
+|メソッド |@GetMapping("/me")
+
+|引数 |Principal |===
+
+=== メソッド名
+
+getMe
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<UserMeResponseDto> |ユーザーのポイント情報を含む詳細情報を返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。（認証失敗は401エラー）
+
+|2 |サービス呼び出し |userService.getUserDetail(userId) を呼び出す。（Controllerにロジックは持たせない）
+
+|3 |レスポンス生成 |サービスからの戻り値（UserMeResponseDto）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+UserService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|getUserDetail |UUID userId |UserMeResponseDto |ユーザーIDをキーに情報を検索し、DTOに変換する。 |===
+
+=== 実装クラス
+
+UserServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userRepository |UserRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional(readOnly = true) |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |検索対象のユーザーID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|UserMeResponseDto |取得されたユーザー情報DTO |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザー検索・存在確認 |userRepository.findById(userId) でユーザーを検索。見つからなければ例外をスロー（通常は認証層で捕捉される）。
+
+|2 |DTO変換 |取得した UserEntity から UserMeResponseDto を生成。
+
+|3 |返却 |変換後のDTOを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+UserRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID userId |Optional<UserEntity> |IDによるユーザー検索。 |===

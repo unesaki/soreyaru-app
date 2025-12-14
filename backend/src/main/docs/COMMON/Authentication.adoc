@@ -1,0 +1,63 @@
+= P_SYS_AUTH_0001 認証・認可アーキテクチャ設計書
+
+== 概要
+
+このドキュメントは、SoreYaruバックエンドAPIにおける認証・認可の仕組みを定義する。
+モバイルアプリからの利用を想定し、Firebase Auth とJWTを利用したステートレスなBearer Token認証方式を採用する。
+
+== 認証フロー
+
+. **クライアント (Flutterアプリ):**
+.. Firebase Auth SDKを利用してログイン処理（Google, Apple, etc.）を行う。
+.. ログイン成功後、Firebaseから **IDトークン (JWT)** を取得する。
+
+. **クライアント → バックエンド:**
+.. SoreYaru APIへのリクエスト時、HTTPヘッダーに取得したIDトークンを付与する。
++
+----
+Authorization: Bearer <FIREBASE_ID_TOKEN>
+----
+
+. **バックエンド (Spring Boot API):**
+.. `TokenAuthenticationFilter`が全てのリクエストをインターセプトする。
+.. ヘッダーからIDトークンを抽出し、Firebase Admin SDKを用いてトークンの**検証**を行う。
+.. トークンが有効な場合、トークンから **Firebase UID** を取得する。
+.. `userRepository.findByAuthProviderId(firebaseUid)` を実行し、内部DBのユーザーエンティティを検索する。
+.. ユーザーが見つかった場合、そのユーザーの内部ID（**UUID**）と**ロール（権限）**（例: `ROLE_USER`, `ROLE_ADMIN`）を含む認証オブジェクト (`UsernamePasswordAuthenticationToken`) を生成する。
+.. 生成した認証オブジェクトを `SecurityContextHolder` にセットする。これにより、以降の処理で `@AuthenticationPrincipal` や `Principal` を通じてユーザー情報が参照可能になる。
+
+. **Controller層:**
+.. `Principal` オブジェクトから `principal.getName()` でユーザーの内部ID（UUIDの文字列）を取得し、Service層に渡す。
+
+== 認可（アクセス制御）
+
+アクセス制御は `SecurityConfig` クラスで一元管理される。
+
+|===
+|エンドポイント |HTTPメソッド |アクセス権限 |説明
+
+| `/api/v1/users/sync`
+| `POST`
+| `permitAll()` (全員許可)
+| 新規ユーザーが自身の情報をDBに同期するために必要。
+
+| `/api/v1/users`
+| `GET`
+| `hasRole('ADMIN')` (管理者のみ)
+| ユーザー一覧は管理者専用機能。
+
+| 上記以外
+| 全て
+| `authenticated()` (要認証)
+| その他のAPIは、有効なトークンを持つ認証済みユーザーのみがアクセス可能。
+|===
+
+== 開発時の動作
+
+`production`プロファイルが有効でない場合（デフォルト時）、`DummyFirebaseServiceImpl`が有効になる。
+このダミーサービスは、実際のFirebase Admin SDKを使わず、特定の文字列トークンに対してダミーのユーザー情報を返す。
+
+*   `Authorization: Bearer user-token` → 一般ユーザーとして認証
+*   `Authorization: Bearer admin-token` → 管理者ユーザーとして認証
+
+これにより、`firebase-service-account.json` がない開発環境でも、認証・認可が関わる機能の動作確認が可能になる。

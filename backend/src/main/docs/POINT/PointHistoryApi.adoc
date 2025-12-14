@@ -1,0 +1,156 @@
+= P_AP_POINT_0001 ポイント履歴取得 API 詳細設計書 (GET /api/v1/points/history)
+
+== 概要
+
+PointHistoryApi
+
+認証済みユーザーのポイント獲得および消費の履歴（point_historyテーブル）を、新しい順にリストとして取得するAPI。
+
+== Bean定義
+
+=== Entity定義
+
+==== PointHistoryEntity (point_historyテーブル)
+
+|=== |フィールド名 |型 |説明
+
+|historyId |UUID |履歴ID（主キー）
+
+|userId |UUID |ユーザーID（UserEntity.id/FK）
+
+|type |Enum(GAIN/SPEND) |履歴の種別（獲得か消費か）
+
+|sourceId |UUID |ポイント変動のトリガー元ID (Rule.ruleId または Reward.rewardId など)
+
+|amount |Integer |変動したポイント量（正の値）
+
+|description |String |履歴の概要（例: "朝の筋トレ達成", "ゲームと交換"）
+
+|createdAt |Instant |履歴発生日時 |===
+
+=== Dto定義
+
+==== PointHistoryResponseDto (履歴アイテム)
+
+|=== |フィールド名 |型 |説明
+
+|historyId |UUID |履歴ID
+
+|type |String |履歴の種別 ("GAIN" または "SPEND")
+
+|amount |Integer |変動ポイント量
+
+|description |String |履歴の概要
+
+|createdAt |Instant |履歴発生日時 |===
+
+=== バリデーションエラー一覧 (取得時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+PointController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|pointService |PointService |ポイント履歴取得処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/points"), @RequiredArgsConstructor
+
+|メソッド |@GetMapping("/history")
+
+|引数 |Principal |===
+
+=== メソッド名
+
+getPointHistory
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<List<PointHistoryResponseDto>> |ポイント履歴リストを返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|2 |サービス呼び出し |pointService.getHistoryByUserId(userId) を呼び出す。（Controllerにロジックは持たせない）
+
+|3 |レスポンス生成 |サービスからの戻り値（List<PointHistoryResponseDto>）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+PointService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|getHistoryByUserId |UUID userId |List<PointHistoryResponseDto> |ユーザーIDに紐づく全てのポイント履歴を取得する。 |===
+
+=== 実装クラス
+
+PointServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|pointHistoryRepository |PointHistoryRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional(readOnly = true) |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |検索対象のユーザーID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|List<PointHistoryResponseDto> |取得されたポイント履歴リスト |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |DB検索 |pointHistoryRepository.findByUserIdOrderByCreatedAtDesc(userId) を呼び出し、履歴を降順で取得する。
+
+|2 |DTO変換 |取得した List<PointHistoryEntity> を List<PointHistoryResponseDto> に変換。
+
+|3 |返却 |変換後のリストを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+PointHistoryRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findByUserIdOrderByCreatedAtDesc |UUID userId |List<PointHistoryEntity> |ユーザーIDに基づき、作成日時の降順で履歴をリスト取得する。 |===

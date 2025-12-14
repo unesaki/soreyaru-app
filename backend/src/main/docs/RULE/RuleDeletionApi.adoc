@@ -1,0 +1,124 @@
+= P_AP_RULE_0003 ルール削除API 詳細設計書 (DELETE /api/v1/rules/{ruleId})
+
+== 概要
+
+RuleDeletionApi
+
+指定されたルールIDの習慣ルールを論理削除（無効化）するためのAPI。 物理的なDB削除は行わず、isActiveフラグをfalseに更新する。
+
+== Bean定義
+
+=== Entity定義
+
+==== RuleEntity (rulesテーブル)
+
+※ P_AP_RULE_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== リクエスト/レスポンス DTO
+
+※ このAPIは論理的な削除を行うため、レスポンスボディは空（HTTP 204 No Content）とする。
+
+=== バリデーションエラー一覧 (削除時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{ruleId}が存在しない場合 |指定されたルールが見つかりません。 |MSG_RULE_0005 |404 |2 |{ruleId}が認証ユーザーのものでない場合 |他ユーザーのルールを削除することはできません。 |MSG_SYS_0001 |403 |3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RuleController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|ruleService |RuleService |ルール削除処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/rules"), @RequiredArgsConstructor |メソッド |@DeleteMapping("/{ruleId}") |引数 |@PathVariable, @RequestHeader |===
+
+=== メソッド名
+
+deleteRule
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<Void> |削除成功時に空のボディを返却 (HTTP 204 No Content) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |パスパラメータから ruleId を受け取る。 |2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。 |3 |サービス呼び出し |ruleService.deleteRule(userId, ruleId) を呼び出す。（Controllerにロジックは持たせない） |4 |レスポンス生成 |ResponseEntity.noContent().build() を返却する。 |– |エラー処理 |* RuleNotFoundException → MSG_RULE_0005 (404)
+
+AccessDeniedException → MSG_SYS_0001 (403)
+
+その他システムエラー → MSG_SYS_0003 (500) |===
+
+4. Service定義
+=== インターフェース
+
+RuleService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|deleteRule |UUID userId, UUID ruleId |void |既存のルールを論理削除する。 |===
+
+=== 実装クラス
+
+RuleServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|ruleRepository |RuleRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |操作を行うユーザーID |ruleId |UUID |削除対象のルールID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|void |特になし |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ルール検索・存在確認 |ruleRepository.findById(ruleId) でルールを検索。見つからなければ RuleNotFoundException をスロー。 |2 |所有者チェック |検索したルールの userId と引数の userId を比較。一致しなければ AccessDeniedException をスロー。 |3 |論理削除フラグ更新 |取得した RuleEntity の isActive を false に設定し、updatedAtを現在時刻に更新。 |4 |DB保存 |ruleRepository.save(entity) でDBを更新し、論理削除を確定させる。 |===
+
+5. Repository定義
+=== インターフェース名
+
+RuleRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID ruleId |Optional<RuleEntity> |IDによる検索（Serviceのステップ1で使用）。 |save |RuleEntity |RuleEntity |ルールの更新・論理削除（JpaRepositoryの標準メソッド）。 |===

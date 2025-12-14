@@ -1,0 +1,168 @@
+= P_AP_USER_0001 ユーザー情報同期/登録 API 詳細設計書 (POST /api/v1/users/sync)
+
+== 概要
+
+UserSyncApi
+
+外部認証サービス（例：Firebase Auth）でログインしたユーザーの情報を、SoreYaruアプリの内部データベース（usersテーブル）に同期・登録するためのAPI。 既にユーザーが存在する場合は情報を更新し、存在しない場合は新規登録を行う。
+
+== Bean定義
+
+=== Entity定義
+
+==== UserEntity (usersテーブル)
+
+※ こちらは、前回テーブル一覧で作成したusersテーブルの定義とほぼ同じです。
+
+|=== |フィールド名 |型 |説明
+
+|userId |UUID |内部管理用のユーザーID（主キー、UUID自動生成）
+
+|authProviderId |String |外部認証サービスの一意なID（例: Firebase UID）
+
+|displayName |String |アプリ内で表示する名前
+
+|email |String |メールアドレス
+
+|currentPoints |Integer |現在の所持ポイント
+
+|createdAt |Instant |登録日時
+
+|updatedAt |Instant |更新日時 |===
+
+=== Dto定義
+
+==== UserSyncRequestDto (リクエスト)
+
+|=== |フィールド名 |型 |バリデーション |説明
+
+|authProviderId |String |@NotBlank, @Size(max=255) |外部認証サービスから取得した一意のID
+
+|email |String |@Email, @Size(max=255) |メールアドレス（任意、更新される場合あり）
+
+|displayName |String |@Size(max=50) |表示名（任意、更新される場合あり） |===
+
+==== UserSyncResponseDto (レスポンス)
+
+|=== |フィールド名 |型 |説明
+
+|userId |UUID |内部管理用のユーザーID
+
+|currentPoints |Integer |現在の所持ポイント残高 |===
+
+=== バリデーションエラー一覧 (同期時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |authProviderIdが空の場合 |認証IDは必須です。 |MSG_USER_0001 |400
+
+|2 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+UserController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userService |UserService |ユーザー処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/users"), @RequiredArgsConstructor
+
+|メソッド |@PostMapping("/sync")
+
+|引数 |@RequestBody, @Validated |===
+
+=== メソッド名
+
+syncUser
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<UserSyncResponseDto> |同期後のユーザー情報を返却 (HTTP 200 OK または 201 Created) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |UserSyncRequestDto を受け取る。
+
+|2 |サービス呼び出し |userService.syncUser(requestDto) を呼び出す。（Controllerにロジックは持たせない）
+
+|3 |レスポンス生成 |サービスからの戻り値（UserSyncResponseDto）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+UserService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|syncUser |UserSyncRequestDto dto |UserSyncResponseDto |外部IDをキーにユーザーを検索/登録/更新する。 |===
+
+=== 実装クラス
+
+UserServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userRepository |UserRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|requestDto |UserSyncRequestDto |同期リクエスト情報 |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|UserSyncResponseDto |同期後のユーザー情報DTO |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザー検索 |userRepository.findByAuthProviderId(dto.getAuthProviderId()) でユーザーを検索する。
+
+|2 |新規登録 (ユーザーが存在しない場合) |* UserEntityを新規生成し、DTOの値をセット。 * currentPointsを0で初期化。 * userRepository.save() でDBに登録。
+
+|3 |情報更新 (ユーザーが存在する場合) |* 既存のUserEntityに対し、DTOの email と displayName を更新する。 * userRepository.save() でDBを更新。
+
+|4 |レスポンス生成 |最終的な UserEntity から UserSyncResponseDto を生成し、返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+UserRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findByAuthProviderId |String authProviderId |Optional<UserEntity> |外部認証IDによるユーザー検索。
+
+|save |UserEntity |UserEntity |ユーザーの新規登録・更新（JpaRepositoryの標準メソッド）。 |===

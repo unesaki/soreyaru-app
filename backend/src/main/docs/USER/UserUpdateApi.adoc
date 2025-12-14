@@ -1,0 +1,118 @@
+= P_AP_USER_0003 プロフィール更新 API 詳細設計書 (PATCH /api/v1/users/me)
+
+== 概要
+
+UserUpdateApi
+
+認証済みユーザーのプロフィール情報（表示名、メールアドレス）を部分的に更新するためのAPI。
+
+== Bean定義
+
+=== Entity定義
+
+==== UserEntity (usersテーブル)
+
+※ P_AP_USER_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== UserUpdateRequestDto (更新リクエスト)
+
+|=== |フィールド名 |型 |バリデーション |説明
+
+|displayName |String |@Size(max=50) |新しい表示名（任意）
+
+|email |String |@Email, @Size(max=255) |新しいメールアドレス（任意） |===
+
+==== UserMeResponseDto (レスポンス)
+
+※ P_AP_USER_0002 と同様のDTO構造を使用する。
+
+=== バリデーションエラー一覧 (更新時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+UserController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|userService |UserService |更新処理を実行するサービス。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|メソッド |@PatchMapping("/me")
+
+|引数 |Principal, @RequestBody, @Validated |===
+
+=== メソッド名
+
+updateProfile
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<UserMeResponseDto> |更新後のユーザー情報を返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |UserUpdateRequestDto を受け取る。
+
+|2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|3 |サービス呼び出し |userService.updateProfile(userId, requestDto) を呼び出す。
+
+|4 |レスポンス生成 |サービスからの戻り値（UserMeResponseDto）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+UserService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|updateProfile |UUID userId, UserUpdateRequestDto dto |UserMeResponseDto |ユーザー情報を部分更新し、DTOとして返却。 |===
+
+=== 実装クラス
+
+UserServiceImpl
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザー検索 |userRepository.findById(userId) でユーザーを取得。
+
+|2 |エンティティ更新 |DTOに含まれる値がnullでない場合のみ、対応するエンティティのフィールドを更新する。
+
+|3 |DB保存 |userRepository.save(entity) で更新。
+
+|4 |レスポンス生成 |更新後のエンティティをDTOに変換して返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+UserRepository
+
+=== メソッド・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID userId |Optional<UserEntity> |IDによる検索。 |===

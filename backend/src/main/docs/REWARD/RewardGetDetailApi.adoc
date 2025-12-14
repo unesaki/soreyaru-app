@@ -1,0 +1,120 @@
+= P_AP_REWARD_0006 ご褒美単体取得 API 詳細設計書 (GET /api/v1/rewards/{rewardId})
+
+== 概要
+
+RewardGetDetailApi
+
+指定されたご褒美IDに紐づく、単一のご褒美の詳細情報を取得するAPI。ご褒美の編集画面で初期データを取得する際などに利用される。
+
+== Bean定義
+
+=== Entity定義
+
+==== RewardEntity (rewardsテーブル)
+
+※ P_AP_REWARD_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== RewardResponseDto (レスポンス)
+
+※ P_AP_REWARD_0001 と同様のDTO構造を使用します。
+
+=== バリデーションエラー一覧 (取得時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |{rewardId}が存在しない場合 |指定されたご褒美が見つかりません。 |MSG_REWARD_0003 |404 |2 |{rewardId}が認証ユーザーのものでない場合 |他ユーザーのご褒美を参照することはできません。 |MSG_SYS_0001 |403 |3 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RewardController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardService |RewardService |ご褒美取得処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/rewards"), @RequiredArgsConstructor |メソッド |@GetMapping("/{rewardId}") |引数 |@PathVariable, @RequestHeader |===
+
+=== メソッド名
+
+getRewardDetail
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<RewardResponseDto> |ご褒美詳細情報を返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |パスパラメータから rewardId (UUID) を受け取る。 |2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。 |3 |サービス呼び出し |rewardService.getRewardDetail(userId, rewardId) を呼び出す。（Controllerにロジックは持たせない） |4 |レスポンス生成 |サービスからの戻り値（RewardResponseDto）を ResponseEntity.ok(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+RewardService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|getRewardDetail |UUID userId, UUID rewardId |RewardResponseDto |単一のご褒美を取得する。所有者チェックを行う。 |===
+
+=== 実装クラス
+
+RewardServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|rewardRepository |RewardRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional(readOnly = true) |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |操作を行うユーザーID |rewardId |UUID |検索対象のご褒美ID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|RewardResponseDto |取得されたご褒美情報 |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ご褒美検索・存在確認 |rewardRepository.findById(rewardId) でご褒美を検索。見つからなければ RewardNotFoundException をスロー。 |2 |所有者チェック |検索したご褒美の userId と引数の userId を比較。一致しなければ AccessDeniedException をスロー。 |3 |DTO変換 |取得した RewardEntity を RewardResponseDto に変換。 |4 |返却 |変換後のDTOを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+RewardRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findById |UUID rewardId |Optional<RewardEntity> |IDによる検索（Serviceのステップ1で使用）。 |===

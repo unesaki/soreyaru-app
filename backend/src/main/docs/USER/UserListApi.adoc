@@ -1,0 +1,73 @@
+= P_AP_USER_0005 ユーザー一覧取得 API 詳細設計書 (GET /api/v1/users)
+
+== 概要
+
+UserListApi
+
+【管理者専用】システムに登録されている全てのユーザー（論理削除済みを除く）をページネーション形式で取得するAPI。
+
+== 前提条件
+
+*   **認可:** このAPIの呼び出しには、`ROLE_ADMIN`権限を持つ認証済みユーザーである必要がある。権限がない場合は403 Forbiddenエラーが返される。
+
+== Bean定義
+
+=== Dto定義
+
+==== UserMeResponseDto (レスポンス用アイテム)
+
+※ `UserGetMeApi` と同じDTOをリストの要素として使用する。
+
+==== PageableDto (ページネーションレスポンス)
+Springの `Page` オブジェクトを直接返すか、それに準ずるカスタムDTOに変換して返す。
+|=== |フィールド名 |型 |説明
+|content |List<UserMeResponseDto> |現在のページのコンテンツ
+|page |int |現在のページ番号 (0-indexed)
+|size |int |1ページあたりのアイテム数
+|totalPages |int |総ページ数
+|totalElements |long |全アイテム数
+|last |boolean |最後のページであるか |===
+
+3. Controller定義
+=== クラス名
+UserController
+
+=== アノテーション
+|=== |対象 |アノテーション
+|メソッド |@GetMapping
+|引数 |Pageable pageable |===
+
+=== メソッド名
+getAllUsers
+
+=== 戻り値
+|=== |戻り値型 |説明
+|ResponseEntity<Page<UserMeResponseDto>> |ユーザー情報リストをページネーション形式で返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+|=== |順序 |概要 |詳細
+|1 |リクエストの受領 |クエリパラメータ `page`, `size`, `sort` を受け取る。
+|2 |サービス呼び出し |`userService.getAllUsers(pageable)` を呼び出す。
+|3 |レスポンス生成 |サービスからの戻り値（`Page<UserMeResponseDto>`）を `ResponseEntity.ok(...)` にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|getAllUsers |Pageable pageable |Page<UserMeResponseDto> |論理削除されていない全ユーザーをページ形式で取得する。 |===
+
+=== 実装クラス
+UserServiceImpl
+
+=== 処理詳細
+|=== |順序 |概要 |詳細
+|1 |DB検索 |`userRepository.findAllByDeletedAtIsNull(pageable)` を呼び出し、`Page<UserEntity>` を取得。
+|2 |DTO変換 |取得した `Page<UserEntity>` を `Page<UserMeResponseDto>` に変換。
+|3 |返却 |変換後のPageオブジェクトを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+UserRepository
+
+=== パラメータ・戻り値
+|=== |メソッド名 |パラメータ |戻り値 |説明
+|findAllByDeletedAtIsNull |Pageable pageable |Page<UserEntity> |論理削除されていない全ユーザーをページネーション形式で取得する。 |===

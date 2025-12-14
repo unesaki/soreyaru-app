@@ -1,0 +1,134 @@
+= P_AP_RULE_0004 ルール一覧取得 API 詳細設計書 (GET /api/v1/rules)
+
+== 概要
+
+RuleListApi
+
+認証済みユーザーが登録した全ての習慣ルール（有効、無効に関わらず）をリストとして取得するAPI。設定画面や管理画面での利用を想定する。
+
+== Bean定義
+
+=== Entity定義
+
+==== RuleEntity (rulesテーブル)
+
+※ P_AP_RULE_0001 と同様のため、省略。
+
+=== Dto定義
+
+==== RuleResponseDto (レスポンス)
+
+※ P_AP_RULE_0001 と同様のDTO構造を使用する。
+
+=== バリデーションエラー一覧 (取得時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+RuleController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|ruleService |RuleService |ルール取得処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/rules"), @RequiredArgsConstructor
+
+|メソッド |@GetMapping
+
+|引数 |Principal |===
+
+=== メソッド名
+
+getRules
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<List<RuleResponseDto>> |ルール情報リストを返却 (HTTP 200 OK) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|2 |サービス呼び出し |ruleService.getRulesByUserId(userId) を呼び出す。（Controllerにロジックは持たせない）
+
+|3 |レスポンス生成 |サービスからの戻り値（List<RuleResponseDto>）を ResponseEntity.ok(...) にラップして返却する。
+
+|– |エラー処理 |* システムエラー時は MSG_SYS_0003 (500) を返す |===
+
+4. Service定義
+=== インターフェース
+
+RuleService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|getRulesByUserId |UUID userId |List<RuleResponseDto> |ユーザーIDに紐づく全てのルールを取得する。 |===
+
+=== 実装クラス
+
+RuleServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|ruleRepository |RuleRepository |@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional(readOnly = true) |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |検索対象のユーザーID |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|List<RuleResponseDto> |取得されたルール情報リスト |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |DB検索 |ruleRepository.findByUserId(userId) を呼び出し、全てのルールリストを取得。
+
+|2 |DTO変換 |取得した List<RuleEntity> を List<RuleResponseDto> に変換。
+
+|3 |返却 |変換後のリストを返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+RuleRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|findByUserId |UUID userId |List<RuleEntity> |ユーザーIDに紐づく全ルールを取得する（JpaRepositoryの派生クエリ）。 |===

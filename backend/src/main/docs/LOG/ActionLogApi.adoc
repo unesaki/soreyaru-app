@@ -1,0 +1,186 @@
+= P_AP_LOG_0001 アクションログ記録・ポイント計算 API 詳細設計書 (POST /api/v1/logs)
+
+== 概要
+
+ActionLogApi
+
+ユーザーが設定したルールに対して、実行結果（達成または失敗）を記録するAPI。 記録後、対応するルールからポイントを獲得し、ユーザーの総ポイント残高を更新する。
+
+== Bean定義
+
+=== Entity定義
+
+==== ActionLogEntity (action_logsテーブル)
+
+|=== |フィールド名 |型 |説明
+
+|logId |UUID |ログID（主キー）
+
+|userId |UUID |ユーザーID（UserEntity.id/FK）
+
+|ruleId |UUID |実行したルールのID（RuleEntity.ruleId/FK）
+
+|isAchieved |Boolean |達成フラグ（true: 達成、false: 失敗）
+
+|pointsEarned |Integer |獲得/失効したポイント量（獲得時は正の値、失効時は負の値）
+
+|createdAt |Instant |実行/記録日時 |===
+
+=== Dto定義
+
+==== ActionLogRequestDto (リクエスト)
+
+|=== |フィールド名 |型 |バリデーション |説明
+
+|ruleId |UUID |@NotNull |実行結果を記録するルールのID
+
+|isAchieved |Boolean |@NotNull |達成結果 (true: 達成, false: 失敗) |===
+
+==== ActionLogResponseDto (レスポンス)
+
+|=== |フィールド名 |型 |説明
+
+|logId |UUID |作成されたアクションログのID
+
+|ruleId |UUID |対象となったルールのID
+
+|isAchieved |Boolean |達成結果
+
+|pointsEarned |Integer |変動したポイント量（正負を含む）
+
+|newCurrentPoints |Integer |更新後のユーザーの総ポイント残高 |===
+
+=== バリデーションエラー一覧 (記録時)
+
+|=== |項番 |条件 |エラー内容 |メッセージID |ステータス
+
+|1 |ruleId/isAchievedが空の場合 |ルールIDと達成結果は必須です。 |MSG_LOG_0001 |400
+
+|2 |ruleIdが存在しない場合 |指定されたルールが見つかりません。 |MSG_RULE_0005 |404
+
+|3 |ruleIdが認証ユーザーのものでない場合 |他ユーザーのルールを操作することはできません。 |MSG_SYS_0001 |403
+
+|4 |システムエラーが発生した場合 |システムエラーが発生しました。 |MSG_SYS_0003 |500 |===
+
+3. Controller定義
+=== クラス名
+
+ActionLogController
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|logService |ActionLogService |ログ記録とポイント計算処理を実行するサービス。@RequiredArgsConstructor によりインジェクションされる。 |===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@RestController, @RequestMapping("/api/v1/logs"), @RequiredArgsConstructor
+
+|メソッド |@PostMapping
+
+|引数 |Principal, @RequestBody, @Validated |===
+
+=== メソッド名
+
+recordAction
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ResponseEntity<ActionLogResponseDto> |記録結果と更新されたポイント情報を返却 (HTTP 201 Created) |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |リクエストの受領 |ActionLogRequestDto を受け取る。
+
+|2 |ユーザーIDの取得 |Spring SecurityのPrincipalオブジェクトから userId (UUID) を取得する。
+
+|3 |サービス呼び出し |logService.recordActionAndCalculatePoints(userId, requestDto) を呼び出す。
+
+|4 |レスポンス生成 |サービスからの戻り値（ActionLogResponseDto）を ResponseEntity.status(HttpStatus.CREATED).body(...) にラップして返却する。 |===
+
+4. Service定義
+=== インターフェース
+
+ActionLogService
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|recordActionAndCalculatePoints |UUID userId, ActionLogRequestDto dto |ActionLogResponseDto |ログを記録し、ポイント計算およびユーザーポイント更新を行う。 |===
+
+=== 実装クラス
+
+ActionLogServiceImpl
+
+=== フィールド
+
+|=== |名称 |型 |説明
+
+|actionLogRepository |ActionLogRepository |
+
+|ruleRepository |RuleRepository |
+
+|userRepository |UserRepository |
+
+|pointHistoryRepository |PointHistoryRepository |
+
+|===
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Service, @RequiredArgsConstructor, @Transactional |===
+
+=== パラメータ
+
+|=== |名称 |型 |説明
+
+|userId |UUID |操作を行うユーザーID
+
+|requestDto |ActionLogRequestDto |アクションログリクエスト情報 |===
+
+=== 戻り値
+
+|=== |戻り値型 |説明
+
+|ActionLogResponseDto |更新後のユーザー情報を含むDTO |===
+
+=== 処理詳細
+
+|=== |順序 |概要 |詳細
+
+|1 |ルール検索・所有者チェック |ruleRepository.findById(dto.getRuleId()) でルールを取得。存在しない、または所有者が異なれば例外をスロー。
+
+|2 |ポイント量の決定 |* isAchievedがtrueの場合: ルールの pointsReward が獲得ポイント。 * isAchievedがfalseの場合: 獲得ポイントの**-50%**を失効ポイントとする（例: 10Pなら-5P）。(※将来的にこの係数は外部設定ファイルなどで管理することを検討)
+
+|3 |ログエンティティ生成・保存 |ActionLogEntityを生成し、ポイント量（正負含む）をセットして actionLogRepository.save() で保存。
+
+|4 |ユーザーポイント更新 |userRepository.findById(userId) でユーザーを取得し、currentPointsを変動ポイント量で更新。userRepository.save() で保存。
+
+|5 |ポイント履歴記録 |PointHistoryEntityを生成。`isAchieved`が`true`なら`type`に`GAIN`を、`false`なら`SPEND`を設定する。`amount`には`pointsEarned`の**絶対値**をセットし、`pointHistoryRepository.save()`で保存。
+
+|6 |レスポンス生成 |更新後のユーザー情報とログ情報から ActionLogResponseDto を生成し、返却。 |===
+
+5. Repository定義
+=== インターフェース名
+
+ActionLogRepository
+
+=== アノテーション
+
+|=== |対象 |アノテーション
+
+|クラス |@Repository (JpaRepositoryを継承) |===
+
+=== パラメータ・戻り値
+
+|=== |メソッド名 |パラメータ |戻り値 |説明
+
+|save |ActionLogEntity |ActionLogEntity |アクションログの保存。 |===
